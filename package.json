@@ -1,0 +1,57 @@
+{
+  "name": "tvtime-to-trakt",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "A free, zero-storage page + CLI that migrates a TV Time account to Trakt before TV Time shuts down (2026-07-15).",
+  "packageManager": "pnpm@10.28.2",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "wrangler pages dev dist",
+    "deploy": "vite build && wrangler pages deploy dist",
+    "cli": "tsx src/cli/main.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write . && dprint fmt",
+    "check": "biome check . && dprint check && cspell --no-progress --no-summary \"**/*.{ts,tsx,css,md}\" && tsc --noEmit && depcruise src functions --config .dependency-cruiser.cjs && knip && jscpd && vitest run --coverage && pnpm audit --audit-level=high",
+    "check:arch": "depcruise src functions --config .dependency-cruiser.cjs",
+    "check:knip": "knip",
+    "check:dup": "jscpd",
+    "check:spell": "cspell --no-progress \"**/*.{ts,tsx,css,md}\"",
+    "check:md": "dprint check",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "e2e": "playwright test",
+    "prepare": "lefthook install"
+  },
+  "dependencies": {
+    "preact": "^10.25.4",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.2.0",
+    "@cloudflare/workers-types": "^4.20241224.0",
+    "@playwright/test": "^1.49.1",
+    "@preact/preset-vite": "^2.10.1",
+    "@testing-library/jest-dom": "^6.6.3",
+    "@testing-library/preact": "^3.2.4",
+    "@vitest/coverage-v8": "^2.1.8",
+    "cspell": "^8.17.1",
+    "dependency-cruiser": "^16.9.0",
+    "dprint": "^0.47.6",
+    "jscpd": "^4.0.5",
+    "jsdom": "^25.0.1",
+    "knip": "^5.41.0",
+    "lefthook": "^1.10.10",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2",
+    "vite": "^6.0.7",
+    "vitest": "^2.1.8",
+    "wrangler": "^3.99.0"
+  }
+}

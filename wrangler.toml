@@ -1,0 +1,6 @@
+name = "tvtime-to-trakt"
+compatibility_date = "2024-12-01"
+pages_build_output_dir = "dist"
+
+[vars]
+TRAKT_CLIENT_ID = ""

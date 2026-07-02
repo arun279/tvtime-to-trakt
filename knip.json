@@ -1,0 +1,13 @@
+{
+  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "entry": ["index.html", "functions/**/*.{ts,tsx}", "src/cli/main.ts"],
+  "project": ["src/**/*.{ts,tsx}", "functions/**/*.{ts,tsx}"],
+  "ignore": [
+    "dist/**",
+    ".wrangler/**",
+    "coverage/**",
+    "playwright-report/**",
+    "test-results/**",
+    "src/vite-env.d.ts"
+  ]
+}

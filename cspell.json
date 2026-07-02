@@ -1,0 +1,41 @@
+{
+  "$schema": "https://raw.githubusercontent.com/streetsidesoftware/cspell/main/cspell.schema.json",
+  "version": "0.2",
+  "language": "en",
+  "useGitignore": true,
+  "words": [
+    "anchorless",
+    "Biome",
+    "Cloudflare",
+    "cuid",
+    "dprint",
+    "jscpd",
+    "JWT",
+    "KHTML",
+    "knip",
+    "lefthook",
+    "OAuth",
+    "PKCE",
+    "Preact",
+    "TheTVDB",
+    "Toze",
+    "tozelabs",
+    "Trakt",
+    "tvdb",
+    "tvtime",
+    "unrouted",
+    "Vite",
+    "Vitest",
+    "watchlist",
+    "Wrangler"
+  ],
+  "ignorePaths": [
+    "node_modules/**",
+    "dist/**",
+    ".wrangler/**",
+    "coverage/**",
+    "playwright-report/**",
+    "test-results/**",
+    "pnpm-lock.yaml"
+  ]
+}

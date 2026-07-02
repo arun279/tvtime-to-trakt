@@ -1,0 +1,74 @@
+prepare-commit-msg:
+  commands:
+    refuse-amend:
+      # Git passes $2="commit" and $3="HEAD" only for `--amend`; -c/-C and
+      # cherry-pick share source="commit" but pass a real ref SHA, so this
+      # predicate isolates amend. Reviewed commits get a new commit on top,
+      # not a rewrite. Override (unpushed local typo only): ALLOW_AMEND=1.
+      run: |
+        if [ "{2}" = "commit" ] && [ "{3}" = "HEAD" ]; then
+          if [ "$ALLOW_AMEND" != "1" ]; then
+            echo ""
+            echo "✗ git commit --amend is blocked by lefthook."
+            echo "  Make a new commit with the fix instead."
+            echo "  Override (unpushed local typo only): ALLOW_AMEND=1 git commit --amend ..."
+            echo ""
+            exit 1
+          fi
+        fi
+
+pre-commit:
+  parallel: true
+  commands:
+    biome:
+      glob: "*.{ts,tsx,js,jsx,mjs,cjs,json,jsonc}"
+      run: pnpm biome check --staged --no-errors-on-unmatched --write {staged_files}
+      stage_fixed: true
+    cspell:
+      glob: "*.{ts,tsx,css,md}"
+      run: pnpm exec cspell --no-progress --no-must-find-files {staged_files}
+    typecheck:
+      glob: "*.{ts,tsx}"
+      run: pnpm typecheck
+
+pre-push:
+  parallel: true
+  commands:
+    refuse-force-push:
+      # The wire protocol can't tell --force from --force-with-lease, so detect
+      # via the parent process command line — the only client-side signal that
+      # survives. Force-push rewrites remote history and loses reviewers' place.
+      # Override (your own branch, no reviewers): ALLOW_FORCE_PUSH=1.
+      run: |
+        cmd=$(ps -ocommand= -p $PPID 2>/dev/null || true)
+        if echo "$cmd" | grep -qE -- '(--force|--force-with-lease|(^| )-f( |$))'; then
+          if [ "$ALLOW_FORCE_PUSH" != "1" ]; then
+            echo ""
+            echo "✗ force-push is blocked by lefthook."
+            echo "  Detected: $cmd"
+            echo "  Make a new commit on top instead."
+            echo "  Override (your own branch, no reviewers): ALLOW_FORCE_PUSH=1 git push --force ..."
+            echo ""
+            exit 1
+          fi
+        fi
+    biome:
+      run: pnpm biome check .
+    dprint:
+      run: pnpm check:md
+    cspell:
+      run: pnpm check:spell
+    typecheck:
+      run: pnpm typecheck
+    arch:
+      run: pnpm check:arch
+    knip:
+      run: pnpm check:knip
+    dup:
+      run: pnpm check:dup
+    test:
+      run: pnpm test:coverage
+    e2e:
+      run: pnpm e2e
+    audit:
+      run: pnpm audit --audit-level=high
