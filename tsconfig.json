@@ -24,12 +24,5 @@
     "useDefineForClassFields": true,
     "noEmit": true
   },
-  "include": [
-    "src",
-    "functions",
-    "test",
-    "vite.config.ts",
-    "vitest.config.ts",
-    "playwright.config.ts"
-  ]
+  "include": ["src", "worker", "test", "vite.config.ts", "vitest.config.ts", "playwright.config.ts"]
 }

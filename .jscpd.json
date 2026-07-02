@@ -1,6 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/kucherenko/jscpd/master/packages/jscpd/schema.json",
-  "path": ["src", "functions", "test"],
+  "path": ["src", "worker", "test"],
   "pattern": "**/*.{ts,tsx}",
   "minLines": 8,
   "threshold": 0
