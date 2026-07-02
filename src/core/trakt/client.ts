@@ -13,17 +13,13 @@
  */
 
 import { z } from "zod";
+import { defaultSleep, type FetchLike, type Sleep } from "../runtime";
 import type { TraktShow, TraktWatchlistShow } from "../types";
 
 export const TRAKT_API_BASE = "https://api.trakt.tv";
 
 const SHOWS_PER_POST = 100;
 const DEVICE_PENDING = 400;
-
-type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
-type Sleep = (ms: number) => Promise<void>;
-
-const defaultSleep: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const deviceCodeSchema = z
   .object({
@@ -64,7 +60,7 @@ export interface SyncHistoryResult {
   not_found_shows: unknown[];
 }
 
-export interface TraktClientOptions {
+interface TraktClientOptions {
   clientId: string;
   /** Required for the CLI device flow; never shipped to the browser. */
   clientSecret?: string;

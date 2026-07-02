@@ -45,12 +45,12 @@ export interface HistoryProgress {
   episodes: number;
 }
 
-export interface CollectOptions {
+interface CollectOptions {
   concurrency?: number;
   onProgress?: (progress: HistoryProgress) => void;
 }
 
-export interface CollectResult {
+interface CollectResult {
   history: WatchedEpisode[];
   failures: ShowFailure[];
 }

@@ -7,7 +7,7 @@
  * bulk-marked shows. `collectWatchHistory` enumerates it faithfully per show.
  */
 
-export interface AccountEndpoint {
+interface AccountEndpoint {
   readonly name: string;
   readonly path: string;
 }

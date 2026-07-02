@@ -5,7 +5,6 @@ export {
   type SyncHistoryResult,
   TRAKT_API_BASE,
   TraktClient,
-  type TraktClientOptions,
   TraktError,
 } from "./trakt/client";
 // Trakt
@@ -15,52 +14,20 @@ export { buildHistory, buildWatchlist, collisions, countEpisodes } from "./trakt
 export {
   decodeJwt,
   TVTIME_API_BASE,
+  TVTIME_DESKTOP_USER_AGENT,
+  TVTIME_WEB_ORIGIN,
   TvTimeClient,
-  type TvTimeClientOptions,
-  TvTimeError,
 } from "./tvtime/client";
-export { type AccountEndpoint, EXPORT_PLAN } from "./tvtime/endpoints";
-export {
-  computeCompleteness,
-  type ExportProgress,
-  type RunExportOptions,
-  runExport,
-} from "./tvtime/export";
-export {
-  type CollectOptions,
-  type CollectResult,
-  collectWatchHistory,
-  type HistoryProgress,
-  ShowFailure,
-} from "./tvtime/history";
+export { EXPORT_PLAN } from "./tvtime/endpoints";
+export { computeCompleteness, type ExportProgress, runExport } from "./tvtime/export";
+export { collectWatchHistory, type HistoryProgress, ShowFailure } from "./tvtime/history";
 // Domain types + API-boundary schemas
 export type {
-  Collision,
   CompletenessReport,
-  Episode,
   ExportBundle,
-  ExportResult,
-  JwtClaims,
-  LastSeen,
-  Season,
-  ShowRef,
-  TraktEpisode,
-  TraktSeason,
   TraktShow,
-  TraktWatchlistShow,
-  TvTimeResources,
   TvTimeShow,
-  TvTimeStats,
   WatchedEpisode,
   WatchlistSource,
 } from "./types";
-export {
-  episodeSchema,
-  followedShowsSchema,
-  forLaterSchema,
-  jwtClaimsSchema,
-  seasonsResponseSchema,
-  statsSchema,
-  tvTimeShowSchema,
-  watchlistSourceSchema,
-} from "./types";
+export { followedShowsSchema, forLaterSchema } from "./types";

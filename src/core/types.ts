@@ -22,7 +22,7 @@ export const jwtClaimsSchema = z
 export type JwtClaims = z.infer<typeof jwtClaimsSchema>;
 
 /** A show's last-watched anchor; used to reconstruct bulk-marked history. */
-export const lastSeenSchema = z
+const lastSeenSchema = z
   .object({
     id: z.number().optional(),
     season_number: z.number().nullable().optional(),
@@ -30,10 +30,9 @@ export const lastSeenSchema = z
     seen_date: z.string().nullable().optional(),
   })
   .passthrough();
-export type LastSeen = z.infer<typeof lastSeenSchema>;
 
 /** One element of `user/{id}/followed_shows` (the subset the export reads). */
-export const tvTimeShowSchema = z
+const tvTimeShowSchema = z
   .object({
     id: z.number(),
     name: z.string().nullable().optional(),
@@ -51,19 +50,17 @@ export type TvTimeShow = z.infer<typeof tvTimeShowSchema>;
 export const followedShowsSchema = z.array(tvTimeShowSchema);
 
 /** Minimal show reference embedded in episode payloads. */
-export const showRefSchema = z
+const showRefSchema = z
   .object({ id: z.number(), name: z.string().nullable().optional() })
   .passthrough();
-export type ShowRef = z.infer<typeof showRefSchema>;
 
 /** An element of `show/{id}/seasons`. Season id scheme is `"{showId}_S{n}"`. */
-export const seasonSchema = z
+const seasonSchema = z
   .object({
     id: z.union([z.number(), z.string()]).optional(),
     number: z.number(),
   })
   .passthrough();
-export type Season = z.infer<typeof seasonSchema>;
 
 export const seasonsResponseSchema = z
   .object({ seasons: z.array(seasonSchema).default([]) })
@@ -75,7 +72,7 @@ export const seasonsResponseSchema = z
  * `watched_episodes`) add `season_number`, `is_special`, and an embedded `show`.
  * Everything past `number` is therefore optional.
  */
-export const episodeSchema = z
+const episodeSchema = z
   .object({
     id: z.number().optional(),
     number: z.number().nullable().optional(),
@@ -93,7 +90,7 @@ export type Episode = z.infer<typeof episodeSchema>;
 export const episodesResponseSchema = z.array(episodeSchema);
 
 /** An element of `user/{id}/for_later` — the watchlist source. */
-export const watchlistSourceSchema = z
+const watchlistSourceSchema = z
   .object({ id: z.number(), name: z.string().nullable().optional() })
   .passthrough();
 export type WatchlistSource = z.infer<typeof watchlistSourceSchema>;

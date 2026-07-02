@@ -1,9 +1,10 @@
 import { render } from "preact";
+import { App } from "./app";
 import "./styles/tokens.css";
+import "./styles/components.css";
+import { initTheme } from "./theme";
 
-function App() {
-  return <h1>Move your TV Time history to Trakt</h1>;
-}
+initTheme();
 
 const root = document.getElementById("app");
 if (root) {

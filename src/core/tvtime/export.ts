@@ -25,7 +25,7 @@ export type ExportProgress =
   | { phase: "resource"; name: string; index: number; total: number; ok: boolean; error?: string }
   | { phase: "history"; done: number; total: number; episodes: number };
 
-export interface RunExportOptions {
+interface RunExportOptions {
   onProgress?: (event: ExportProgress) => void;
   concurrency?: number;
 }

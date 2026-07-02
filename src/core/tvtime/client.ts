@@ -12,19 +12,18 @@
  * but surfaces 4xx immediately.
  */
 
+import { defaultSleep, type FetchLike, type Sleep } from "../runtime";
 import { type JwtClaims, jwtClaimsSchema } from "../types";
 
 export const TVTIME_API_BASE = "https://api2.tozelabs.com/v2";
 
-const DEFAULT_USER_AGENT =
+// A browser `fetch` is forbidden to set these; the direct client (below) and the
+// `/tv` proxy Function both inject the same pair, so it lives here once.
+export const TVTIME_WEB_ORIGIN = "https://app.tvtime.com";
+export const TVTIME_DESKTOP_USER_AGENT =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0 Safari/537.36";
 
 const DEFAULT_RETRIES = 4;
-
-type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
-type Sleep = (ms: number) => Promise<void>;
-
-const defaultSleep: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Decode a JWT payload (no signature check — we only need the claims). */
 export function decodeJwt(token: string): JwtClaims {
@@ -41,7 +40,7 @@ export function decodeJwt(token: string): JwtClaims {
   }
 }
 
-export class TvTimeError extends Error {
+class TvTimeError extends Error {
   readonly status: number;
   readonly url: string;
   readonly body: string;
@@ -55,7 +54,7 @@ export class TvTimeError extends Error {
   }
 }
 
-export interface TvTimeClientOptions {
+interface TvTimeClientOptions {
   baseUrl: string;
   token: string;
   fetch?: FetchLike;
@@ -109,8 +108,8 @@ export class TvTimeClient {
       Accept: "application/json",
     };
     if (/^https?:\/\//i.test(this.baseUrl)) {
-      this.headers["Origin"] = "https://app.tvtime.com";
-      this.headers["User-Agent"] = options.userAgent ?? DEFAULT_USER_AGENT;
+      this.headers["Origin"] = TVTIME_WEB_ORIGIN;
+      this.headers["User-Agent"] = options.userAgent ?? TVTIME_DESKTOP_USER_AGENT;
     }
     if (options.proxyKey) this.headers["x-proxy-key"] = options.proxyKey;
   }

@@ -17,6 +17,8 @@
     "OAuth",
     "PKCE",
     "Preact",
+    "Shneiderman",
+    "subrequest",
     "TheTVDB",
     "Toze",
     "tozelabs",
@@ -26,7 +28,9 @@
     "unrouted",
     "Vite",
     "Vitest",
+    "vnode",
     "watchlist",
+    "wireframes",
     "Wrangler"
   ],
   "ignorePaths": [
