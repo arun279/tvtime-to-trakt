@@ -40,6 +40,45 @@ export function decodeJwt(token: string): JwtClaims {
   }
 }
 
+/** The five query params the TV Time web app sends on every v2 call. */
+export function tvTimeCommonParams(
+  options: {
+    lang?: string;
+    timezone?: string;
+    countryCode?: string;
+    source?: string;
+    version?: string;
+  } = {},
+): Record<string, string> {
+  return {
+    lang: options.lang ?? "en",
+    timezone: options.timezone ?? "America/Chicago",
+    country_code: options.countryCode ?? "us",
+    source: options.source ?? "web",
+    version: options.version ?? "2025082201",
+  };
+}
+
+/**
+ * Headers that make a request look like the TV Time web app rather than an
+ * anonymous script. A browser `fetch` is forbidden to set `Origin`/`User-Agent`,
+ * so we add them only when hitting an absolute upstream directly (Node/Worker);
+ * through the same-origin proxy the `/tv` Function injects them and we send the
+ * `x-proxy-key` passphrase instead.
+ */
+export function tvTimeImpersonationHeaders(
+  baseUrl: string,
+  options: { userAgent?: string; proxyKey?: string } = {},
+): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (/^https?:\/\//i.test(baseUrl)) {
+    headers["Origin"] = TVTIME_WEB_ORIGIN;
+    headers["User-Agent"] = options.userAgent ?? TVTIME_DESKTOP_USER_AGENT;
+  }
+  if (options.proxyKey) headers["x-proxy-key"] = options.proxyKey;
+  return headers;
+}
+
 class TvTimeError extends Error {
   readonly status: number;
   readonly url: string;
@@ -92,26 +131,15 @@ export class TvTimeClient {
     this.baseUrl = options.baseUrl.replace(/\/+$/, "");
     this.fetchFn = options.fetch ?? ((input, init) => globalThis.fetch(input, init));
     this.sleep = options.sleep ?? defaultSleep;
-    this.common = {
-      lang: options.lang ?? "en",
-      timezone: options.timezone ?? "America/Chicago",
-      country_code: options.countryCode ?? "us",
-      source: options.source ?? "web",
-      version: options.version ?? "2025082201",
-    };
-
-    // A browser `fetch` is forbidden to set Origin/User-Agent, so we only add
-    // them when talking directly to an absolute upstream (Node/Worker). Through
-    // the same-origin proxy the Worker injects them and we pass the proxy key.
+    this.common = tvTimeCommonParams(options);
     this.headers = {
       Authorization: `Bearer ${token}`,
       Accept: "application/json",
+      ...tvTimeImpersonationHeaders(this.baseUrl, {
+        userAgent: options.userAgent,
+        proxyKey: options.proxyKey,
+      }),
     };
-    if (/^https?:\/\//i.test(this.baseUrl)) {
-      this.headers["Origin"] = TVTIME_WEB_ORIGIN;
-      this.headers["User-Agent"] = options.userAgent ?? TVTIME_DESKTOP_USER_AGENT;
-    }
-    if (options.proxyKey) this.headers["x-proxy-key"] = options.proxyKey;
   }
 
   private buildUrl(path: string, params?: Record<string, string | number>): string {

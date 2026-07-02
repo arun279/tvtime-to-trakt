@@ -11,6 +11,7 @@ export {
 export { buildHistory, buildWatchlist, collisions, countEpisodes } from "./trakt/transform";
 
 // TV Time
+export { SignInError, signIn } from "./tvtime/auth";
 export {
   decodeJwt,
   TVTIME_API_BASE,

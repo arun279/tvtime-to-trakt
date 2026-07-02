@@ -25,12 +25,33 @@ import { ProgressBar } from "./components/ProgressBar";
 import { StepHeader } from "./components/StepHeader";
 import { TextField } from "./components/TextField";
 import { ThemeToggle } from "./components/ThemeToggle";
+import {
+  connectAndExport,
+  connectWithToken,
+  resumeTraktRedirect,
+  startTraktImport,
+  traktClientId,
+} from "./orchestrator";
 import type { Identity, Phase, StepError, WizardEvent } from "./state/machine";
 import { newCorrelationId, useWizard, WizardProvider } from "./state/store";
 
 const STEPS = ["TV Time", "Export", "Trakt", "Import"] as const;
 const DEADLINE = Date.UTC(2026, 6, 15);
-const MOCK_IDENTITY: Identity = { username: "you", userId: "0" };
+/** Sample identity for the dev-only preview scaffold; never used in real sign-in. */
+const DEMO_IDENTITY: Identity = { username: "you", userId: "0" };
+
+const EMAIL_PATTERN = /^\S+@\S+\.\S+$/;
+
+function emailError(value: string): string | undefined {
+  const trimmed = value.trim();
+  if (!trimmed) return "Enter the email you use for TV Time.";
+  if (!EMAIL_PATTERN.test(trimmed)) return "That doesn't look like an email address.";
+  return undefined;
+}
+
+function passwordError(value: string): string | undefined {
+  return value.trim() ? undefined : "Enter your TV Time password.";
+}
 
 const fmt = (value: number): string => value.toLocaleString("en-US");
 
@@ -84,53 +105,64 @@ function ConnectScreen() {
   const { state, dispatch } = useWizard();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [emailError, setEmailError] = useState<string>();
-  const fieldError = state.error?.field;
+  const [token, setToken] = useState("");
+  const [emailMsg, setEmailMsg] = useState<string>();
+  const [passwordMsg, setPasswordMsg] = useState<string>();
+  const [tokenMsg, setTokenMsg] = useState<string>();
+  const serverField = state.error?.field;
 
   const onSubmit = (event: Event) => {
     event.preventDefault();
-    if (!email.includes("@")) {
-      setEmailError("Enter the email you use for TV Time.");
+    const nextEmail = emailError(email);
+    const nextPassword = passwordError(password);
+    setEmailMsg(nextEmail);
+    setPasswordMsg(nextPassword);
+    if (nextEmail || nextPassword) return;
+    void connectAndExport(dispatch, { email: email.trim(), password });
+  };
+
+  const onTokenSubmit = (event: Event) => {
+    event.preventDefault();
+    const trimmed = token.trim();
+    if (!trimmed) {
+      setTokenMsg("Paste the flutter.jwtToken value from TV Time.");
       return;
     }
-    setEmailError(undefined);
-    dispatch({ type: "CONNECTED", identity: { ...MOCK_IDENTITY }, token: "" });
+    setTokenMsg(undefined);
+    void connectWithToken(dispatch, trimmed);
   };
 
   return (
-    <form class="form" onSubmit={onSubmit} novalidate>
+    <div class="form">
       <p class="screen__intro">
         Sign in, we export everything, you keep a copy, then we push it to Trakt. A few minutes for
         large accounts.
       </p>
-      <TextField
-        label="TV Time email"
-        type="email"
-        autocomplete="username"
-        inputmode="email"
-        required
-        value={email}
-        onInput={(event) => setEmail(event.currentTarget.value)}
-        error={emailError ?? (fieldError === "email" ? state.error?.message : undefined)}
-      />
-      <PasswordField
-        label="TV Time password"
-        autocomplete="current-password"
-        required
-        value={password}
-        onInput={(event) => setPassword(event.currentTarget.value)}
-        error={fieldError === "password" ? state.error?.message : undefined}
-      />
-      <Button
-        type="submit"
-        variant="primary"
-        fullWidth
-        busy={state.busy}
-        busyLabel="Signing in…"
-        disabled={!email || !password}
-      >
-        Connect &amp; export my TV Time data
-      </Button>
+      <form class="form" onSubmit={onSubmit} novalidate>
+        <TextField
+          label="TV Time email"
+          type="email"
+          autocomplete="username"
+          inputmode="email"
+          required
+          value={email}
+          onInput={(event) => setEmail(event.currentTarget.value)}
+          onBlur={() => setEmailMsg(emailError(email))}
+          error={emailMsg ?? (serverField === "email" ? state.error?.message : undefined)}
+        />
+        <PasswordField
+          label="TV Time password"
+          autocomplete="current-password"
+          required
+          value={password}
+          onInput={(event) => setPassword(event.currentTarget.value)}
+          onBlur={() => setPasswordMsg(passwordError(password))}
+          error={passwordMsg ?? (serverField === "password" ? state.error?.message : undefined)}
+        />
+        <Button type="submit" variant="primary" fullWidth busy={state.busy} busyLabel="Signing in…">
+          Connect &amp; export my TV Time data
+        </Button>
+      </form>
       <Callout tone="privacy">
         <strong>We store nothing.</strong> Your email and password go straight to TV Time through
         our proxy to fetch a read-only token, then stay in this tab. Nothing is written to any
@@ -138,12 +170,29 @@ function ConnectScreen() {
       </Callout>
       <details class="disclosure">
         <summary>Signed up with Google, Apple or Facebook?</summary>
-        <p class="disclosure__body">
-          Those accounts have no password we can use. On a computer, paste your TV Time token
-          instead.
-        </p>
+        <form class="disclosure__body form" onSubmit={onTokenSubmit} novalidate>
+          <p>
+            Those accounts have no password we can use. On a computer, sign in at{" "}
+            <a href="https://app.tvtime.com" target="_blank" rel="noreferrer">
+              app.tvtime.com
+            </a>
+            , copy the <code>flutter.jwtToken</code> value from the browser's local storage, then
+            paste it here.
+          </p>
+          <TextField
+            label="TV Time token"
+            autocomplete="off"
+            spellcheck={false}
+            value={token}
+            onInput={(event) => setToken(event.currentTarget.value)}
+            error={tokenMsg ?? (serverField === "token" ? state.error?.message : undefined)}
+          />
+          <Button type="submit" variant="secondary" busy={state.busy} busyLabel="Signing in…">
+            Use this token &amp; export
+          </Button>
+        </form>
       </details>
-    </form>
+    </div>
   );
 }
 
@@ -220,11 +269,25 @@ function ReadyScreen() {
           captured.
         </Callout>
       )}
-      <div class="actions">
-        <Button variant="primary" onClick={() => dispatch({ type: "TRAKT_CONNECT" })}>
-          Connect Trakt &amp; import →
-        </Button>
-      </div>
+      {traktClientId() ? (
+        <div class="actions">
+          <Button
+            variant="primary"
+            disabled={!bundle || !identity}
+            onClick={() => {
+              if (bundle && identity) startTraktImport(dispatch, { identity, bundle });
+            }}
+          >
+            Connect Trakt &amp; import →
+          </Button>
+        </div>
+      ) : (
+        <Callout tone="warning" title="Trakt sign-in isn't set up">
+          This site is missing its Trakt app id (<code>VITE_TRAKT_CLIENT_ID</code>), so the import
+          can't start here. Your export is safe — download your backup above and import it once
+          setup is complete.
+        </Callout>
+      )}
     </div>
   );
 }
@@ -400,7 +463,7 @@ function walkTo(dispatch: (event: WizardEvent) => void, target: Phase): void {
   const index = PHASE_ORDER.indexOf(target);
   const sequence: WizardEvent[] = [{ type: "RESET" }];
   if (index >= 1)
-    sequence.push({ type: "CONNECTED", identity: { ...MOCK_IDENTITY }, token: "demo" });
+    sequence.push({ type: "CONNECTED", identity: { ...DEMO_IDENTITY }, token: "demo" });
   if (index >= 2) sequence.push({ type: "EXPORT_DONE", bundle: sampleBundle() });
   if (index >= 3) sequence.push({ type: "TRAKT_CONNECT" });
   if (index >= 4) sequence.push({ type: "TRAKT_AUTHED", token: "demo" });
@@ -448,6 +511,10 @@ function Shell() {
   const [live, setLive] = useState("");
   const meta = phaseMeta(state.phase);
   const days = daysLeft();
+
+  useEffect(() => {
+    void resumeTraktRedirect(dispatch);
+  }, [dispatch]);
 
   useEffect(() => {
     document.title = `${meta.title} · TV Time → Trakt`;
@@ -506,7 +573,7 @@ function Shell() {
           direct browser access. Trakt is contacted straight from your browser. Want us to never
           touch your TV Time data? Use File mode.
         </Callout>
-        <PreviewNav />
+        {import.meta.env.DEV && <PreviewNav />}
       </footer>
       <div class="visually-hidden" role="status" aria-live="polite">
         {live}
