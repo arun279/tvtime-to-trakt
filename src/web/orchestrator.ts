@@ -487,7 +487,7 @@ const exportMessage =
 const setupMessage =
   "This site isn't configured to sign in to Trakt yet (missing VITE_TRAKT_CLIENT_ID). Your export is safe — download your backup and import it once setup is complete.";
 const persistMessage =
-  "This browser wouldn't hold your export while you sign in to Trakt, and the import needs it to cross that step — so it can't finish in this tab. Download your backup here first, then open this page in a different browser (or one where site storage isn't blocked or full) and import that backup file to continue.";
+  "This browser blocked the site storage we use to carry your export across the Trakt sign-in redirect, so the import can't finish here. Your export is safe — download your backup, then open this page in a different browser (or one where site storage isn't blocked or full) and use the backup-file option on the first screen to resume the import without signing in to TV Time again.";
 const securityMessage =
   "The sign-in reply didn't match this tab, so we stopped for safety. Start the Trakt step again.";
 const lostRunMessage =
