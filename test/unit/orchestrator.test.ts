@@ -41,13 +41,13 @@ const tvTimeFetch = async (url: string): Promise<Response> => {
   return jsonResponse(200, {});
 };
 
-function signinResponse(token: string, status = 200): Response {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    headers: { get: (): string | null => null },
-    text: async (): Promise<string> => JSON.stringify({ token }),
-  } as unknown as Response;
+/** The two-step credential sign-in the wizard uses: mint an anon session, then log in. */
+function credentialFetch(login: () => Response): (url: string) => Promise<Response> {
+  return async (url) => {
+    if (url.includes("/auth/login")) return login();
+    if (url.endsWith("/user")) return jsonResponse(200, { tvst_access_token: "anon" });
+    return tvTimeFetch(url);
+  };
 }
 
 function sampleRun(shows: ExportBundle["trakt"]["shows"]) {
@@ -98,8 +98,9 @@ describe("connect + export", () => {
 
   it("signs in with credentials, then exports", async () => {
     const h = harness();
-    const fetch = async (url: string): Promise<Response> =>
-      url.includes("/signin") ? signinResponse(JWT) : tvTimeFetch(url);
+    const fetch = credentialFetch(() =>
+      jsonResponse(200, { status: "success", data: { jwt_token: JWT } }),
+    );
 
     await connectAndExport(
       h.dispatch,
@@ -113,7 +114,7 @@ describe("connect + export", () => {
 
   it("maps a rejected sign-in to a retryable, field-less error", async () => {
     const h = harness();
-    const fetch = async (): Promise<Response> => signinResponse("", 401);
+    const fetch = credentialFetch(() => jsonResponse(200, { status: "fail", data: null }));
 
     await connectAndExport(h.dispatch, { email: "x@y.z", password: "bad" }, { fetch, sleep });
 

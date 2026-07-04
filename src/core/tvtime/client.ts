@@ -16,6 +16,7 @@ import { defaultSleep, type FetchLike, type Sleep } from "../runtime";
 import { type JwtClaims, jwtClaimsSchema } from "../types";
 
 export const TVTIME_API_BASE = "https://api2.tozelabs.com/v2";
+export const TVTIME_AUTH_BASE = "https://auth.tvtime.com/v1";
 
 // A browser `fetch` is forbidden to set these; the direct client (below) and the
 // `/tv` proxy Function both inject the same pair, so it lives here once.
@@ -41,7 +42,7 @@ export function decodeJwt(token: string): JwtClaims {
 }
 
 /** The five query params the TV Time web app sends on every v2 call. */
-export function tvTimeCommonParams(
+function tvTimeCommonParams(
   options: {
     lang?: string;
     timezone?: string;

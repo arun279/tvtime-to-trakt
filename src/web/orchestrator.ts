@@ -37,8 +37,10 @@ import { newCorrelationId } from "./state/store";
 type Dispatch = (event: WizardEvent) => void;
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 
-/** Same-origin proxy base for TV Time (the `/tv/*` Pages Function). */
+/** Same-origin proxy base for the TV Time API (the `/tv/*` Worker route). */
 const TV_BASE = "/tv";
+/** Same-origin proxy base for the TV Time auth host (the `/auth/*` Worker route). */
+const AUTH_BASE = "/auth";
 /** The secret-injecting Trakt token exchange (the `/trakt/token` Function). */
 const TRAKT_TOKEN_ENDPOINT = "/trakt/token";
 /** Trakt's hosted OAuth page (web origin, not the API host). */
@@ -75,7 +77,8 @@ export async function connectAndExport(
     ({ token } = await signIn({
       email: credentials.email,
       password: credentials.password,
-      baseUrl: TV_BASE,
+      tvBaseUrl: TV_BASE,
+      authBaseUrl: AUTH_BASE,
       fetch: deps.fetch,
     }));
   } catch (err) {

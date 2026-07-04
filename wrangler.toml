@@ -3,7 +3,7 @@ compatibility_date = "2025-09-01"
 main = "worker/index.ts"
 
 # Static SPA (Vite build) served by the ASSETS binding; the Worker only handles
-# the /tv/* proxy and /trakt/token exchange, then falls through to assets.
+# the /tv/* + /auth/* proxies and /trakt/token exchange, then falls through to assets.
 [assets]
 directory = "./dist"
 binding = "ASSETS"

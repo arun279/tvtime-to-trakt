@@ -15,6 +15,7 @@ export { SignInError, signIn } from "./tvtime/auth";
 export {
   decodeJwt,
   TVTIME_API_BASE,
+  TVTIME_AUTH_BASE,
   TVTIME_DESKTOP_USER_AGENT,
   TVTIME_WEB_ORIGIN,
   TvTimeClient,

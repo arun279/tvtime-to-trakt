@@ -12,6 +12,7 @@ import { z } from "zod";
 import {
   TRAKT_API_BASE,
   TVTIME_API_BASE,
+  TVTIME_AUTH_BASE,
   TVTIME_DESKTOP_USER_AGENT,
   TVTIME_WEB_ORIGIN,
 } from "../src/core";
@@ -30,20 +31,36 @@ const tokenRequestSchema = z.union([
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname.startsWith("/tv/")) return proxyTvTime(request, url);
+    if (url.pathname.startsWith("/tv/")) {
+      return proxyPassThrough(request, upstreamFor(TVTIME_API_BASE, url, "/tv/"));
+    }
+    if (url.pathname.startsWith("/auth/")) {
+      return proxyPassThrough(request, upstreamFor(TVTIME_AUTH_BASE, url, "/auth/"));
+    }
     if (url.pathname === "/trakt/token") return traktToken(request, env);
     return env.ASSETS.fetch(request);
   },
 };
 
-/** Same-origin pass-through to api2.tozelabs.com/v2/* (TV Time sends no CORS header). */
-async function proxyTvTime(request: Request, url: URL): Promise<Response> {
-  const upstream = `${TVTIME_API_BASE}/${url.pathname.slice("/tv/".length)}${url.search}`;
+/** Rebuild the upstream URL by swapping the SPA proxy prefix for the real host. */
+function upstreamFor(base: string, url: URL, prefix: string): string {
+  return `${base}/${url.pathname.slice(prefix.length)}${url.search}`;
+}
+
+/**
+ * Same-origin pass-through to a TV Time host (neither api2.tozelabs.com nor
+ * auth.tvtime.com sends a CORS header, so the browser can't call them directly).
+ * Forwards method/body/Authorization + the app-version header, injects the
+ * browser-only Origin/User-Agent, and streams the reply through un-cached.
+ */
+async function proxyPassThrough(request: Request, upstream: string): Promise<Response> {
   const headers = new Headers();
   const authorization = request.headers.get("Authorization");
   if (authorization) headers.set("Authorization", authorization);
   const contentType = request.headers.get("Content-Type");
   if (contentType) headers.set("Content-Type", contentType);
+  const appVersion = request.headers.get("app-version");
+  if (appVersion) headers.set("app-version", appVersion);
   headers.set("Accept", request.headers.get("Accept") ?? "application/json");
   headers.set("Origin", TVTIME_WEB_ORIGIN);
   headers.set("User-Agent", TVTIME_DESKTOP_USER_AGENT);

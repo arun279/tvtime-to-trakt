@@ -1,42 +1,42 @@
 /**
- * Email/password sign-in for TV Time (Toze Labs v2).
+ * Email/password sign-in for TV Time — the real, verified two-step flow.
  *
- * The CLI is token-only (a pasted `flutter.jwtToken`); the browser wizard needs
- * the credential path (design §3.5 step 1). `POST {baseUrl}/signin` with a body
- * of `{ username, password }`, carrying the same web-app query params and
- * Origin/User-Agent impersonation as {@link TvTimeClient} (reused, not
- * duplicated) so the upstream treats it like the real web client.
+ * TV Time's login is not a single call, and it is NOT `POST /v2/signin` (that
+ * endpoint only ever answers "Can not log-in"). The flow captured from the live
+ * app is:
  *
- * SUCCESS SHAPE IS UNVERIFIED UNTIL PRODUCTION: this session could capture only
- * the failure response (HTTP 401 `{"result":"KO","message":"Can not log-in"}`),
- * never a valid login, so the token is read defensively — the `Authorization`
- * response header first (the upstream's CORS exposes `Authorization`), then the
- * common body fields a v2 auth response might carry.
+ *   1. Mint a throwaway anonymous session: `POST {tvBaseUrl}/user` with an empty
+ *      JSON body returns a `tvst_access_token` (the caller credential for step 2).
+ *   2. Log in with that anon token as a Bearer credential:
+ *      `POST {authBaseUrl}/login` with `{ username, password }` returns the real
+ *      user JWT in `data.jwt_token` — the same token {@link TvTimeClient} uses
+ *      for the export, so the rest of the flow is unchanged.
+ *
+ * Neither host is reachable from a browser directly (no CORS), so the SPA passes
+ * the Worker proxy bases (`/tv`, `/auth`); the Node CLI passes the absolute
+ * upstreams. `x-signature` is not enforced, so it is not sent.
  */
 
 import type { FetchLike } from "../runtime";
-import { tvTimeCommonParams, tvTimeImpersonationHeaders } from "./client";
+import { tvTimeImpersonationHeaders } from "./client";
+
+/** The client app-version TV Time sends; the login host expects it on the header. */
+const TVTIME_APP_VERSION = "2025082201";
+
+/** Shown for a login the host rejected — never leaks which field was wrong. */
+const BAD_CREDENTIALS_MESSAGE = "We couldn't sign in — check your email and password.";
 
 interface SignInParams {
   email: string;
   password: string;
-  /** Absolute upstream (`https://api2.tozelabs.com/v2`) or the SPA proxy (`/tv`). */
-  baseUrl: string;
+  /** Toze Labs API base: `https://api2.tozelabs.com/v2` (Node) or `/tv` (SPA). */
+  tvBaseUrl: string;
+  /** Auth host base: `https://auth.tvtime.com/v1` (Node) or `/auth` (SPA). */
+  authBaseUrl: string;
   fetch?: FetchLike;
-  /** Shared passphrase for the same-origin `/tv` proxy. */
-  proxyKey?: string;
 }
 
-interface SignInResult {
-  token: string;
-  /**
-   * Whatever profile the response carried, if any. The caller reads identity
-   * (id, username) from the token's own JWT claims, so this is supplementary.
-   */
-  user?: unknown;
-}
-
-/** A sign-in the upstream rejected, or that returned no usable token. */
+/** A sign-in the upstream rejected, or that could not be started. */
 export class SignInError extends Error {
   readonly status: number;
 
@@ -47,39 +47,67 @@ export class SignInError extends Error {
   }
 }
 
-export async function signIn(params: SignInParams): Promise<SignInResult> {
+export async function signIn(params: SignInParams): Promise<{ token: string }> {
   const fetchFn = params.fetch ?? ((input, init) => globalThis.fetch(input, init));
-  const base = params.baseUrl.replace(/\/+$/, "");
-  const url = `${base}/signin?${new URLSearchParams(tvTimeCommonParams()).toString()}`;
+  const anonToken = await mintAnonSession(fetchFn, params.tvBaseUrl);
+  const token = await login(fetchFn, params.authBaseUrl, anonToken, params.email, params.password);
+  return { token };
+}
 
-  const response = await fetchFn(url, {
+/** Step 1: create an anonymous user; take its `tvst_access_token`. */
+async function mintAnonSession(fetchFn: FetchLike, tvBaseUrl: string): Promise<string> {
+  const response = await fetchFn(`${trimBase(tvBaseUrl)}/user`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      ...tvTimeImpersonationHeaders(params.baseUrl, { proxyKey: params.proxyKey }),
-    },
-    body: JSON.stringify({ username: params.email, password: params.password }),
+    headers: authHeaders(tvBaseUrl),
+    body: "{}",
   });
-
   const body = await readJson(response);
-  if (!response.ok) {
+  const token = isRecord(body) ? asString(body["tvst_access_token"]) : undefined;
+  if (!response.ok || !token) {
     throw new SignInError(
-      response.status === 401
-        ? "We couldn't sign in — check your email and password."
-        : "We couldn't reach TV Time to sign you in. Please try again in a moment.",
+      "We couldn't start sign-in with TV Time. Please try again in a moment.",
       response.status,
     );
   }
+  return token;
+}
 
-  const token = tokenFrom(response, body);
-  if (!token) {
-    throw new SignInError(
-      "TV Time accepted the sign-in but returned no usable token. Paste your token instead.",
-      response.status,
-    );
-  }
-  return { token, user: userFrom(body) };
+/** Step 2: exchange credentials (behind the anon Bearer) for the real user JWT. */
+async function login(
+  fetchFn: FetchLike,
+  authBaseUrl: string,
+  anonToken: string,
+  email: string,
+  password: string,
+): Promise<string> {
+  const response = await fetchFn(`${trimBase(authBaseUrl)}/login`, {
+    method: "POST",
+    headers: { ...authHeaders(authBaseUrl), Authorization: `Bearer ${anonToken}` },
+    body: JSON.stringify({ username: email, password }),
+  });
+  const token = loginToken(await readJson(response));
+  if (!token) throw new SignInError(BAD_CREDENTIALS_MESSAGE, response.status);
+  return token;
+}
+
+/** The success envelope: `{ status: "success", data: { jwt_token } }`. */
+function loginToken(body: unknown): string | undefined {
+  if (!isRecord(body) || body["status"] !== "success") return undefined;
+  const data = body["data"];
+  return isRecord(data) ? asString(data["jwt_token"]) : undefined;
+}
+
+function authHeaders(baseUrl: string): Record<string, string> {
+  return {
+    "Content-Type": "application/json",
+    Accept: "application/json",
+    "app-version": TVTIME_APP_VERSION,
+    ...tvTimeImpersonationHeaders(baseUrl),
+  };
+}
+
+function trimBase(baseUrl: string): string {
+  return baseUrl.replace(/\/+$/, "");
 }
 
 async function readJson(response: Response): Promise<unknown> {
@@ -92,32 +120,10 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-/** Header first (CORS-exposed), then `token` / `access_token` / a nested user token. */
-function tokenFrom(response: Response, body: unknown): string | undefined {
-  const header = response.headers.get("Authorization");
-  if (header) {
-    const bare = header.replace(/^Bearer\s+/i, "").trim();
-    if (bare) return bare;
-  }
-  if (!isRecord(body)) return undefined;
-  const top = firstString(body["token"], body["access_token"]);
-  if (top) return top;
-  const user = body["user"];
-  return isRecord(user) ? firstString(user["token"], user["access_token"]) : undefined;
-}
-
-function userFrom(body: unknown): unknown {
-  if (!isRecord(body)) return undefined;
-  return "user" in body ? body["user"] : body;
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-function firstString(...values: unknown[]): string | undefined {
-  for (const value of values) {
-    if (typeof value === "string" && value.length > 0) return value;
-  }
-  return undefined;
+function asString(value: unknown): string | undefined {
+  return typeof value === "string" && value.length > 0 ? value : undefined;
 }

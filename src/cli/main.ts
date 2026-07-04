@@ -25,9 +25,11 @@ import {
   followedShowsSchema,
   forLaterSchema,
   runExport,
+  signIn,
   TraktClient,
   TraktError,
   TVTIME_API_BASE,
+  TVTIME_AUTH_BASE,
   TvTimeClient,
   type TvTimeShow,
   type WatchedEpisode,
@@ -54,6 +56,8 @@ Or from the mobile app: the same value lives in the app's local storage
 Then run:
   pnpm cli export --token 'eyJ....(paste)....'
   # or:  TVTIME_TOKEN='eyJ...'  pnpm cli export
+  # or, if your account uses email/password (not social login):
+  #      pnpm cli export --email 'you@example.com' --password '...'
 
 Notes
   * The token is valid ~60 days from issue. \`whoami\` shows its expiry.
@@ -71,6 +75,33 @@ function resolveToken(
   if (token) return token;
   if (tokenFile) return readFileSync(expandHome(tokenFile), "utf8").trim();
   return process.env["TVTIME_TOKEN"];
+}
+
+interface Credentials {
+  email: string | undefined;
+  password: string | undefined;
+}
+
+/**
+ * The token for an export: a pasted/env token if present, else the real
+ * email+password sign-in (same two-step flow the web wizard uses) against the
+ * direct upstreams. `undefined` when neither is supplied.
+ */
+async function resolveExportToken(
+  token: string | undefined,
+  tokenFile: string | undefined,
+  credentials: Credentials,
+): Promise<string | undefined> {
+  const existing = resolveToken(token, tokenFile);
+  if (existing) return existing;
+  if (!(credentials.email && credentials.password)) return undefined;
+  const result = await signIn({
+    email: credentials.email,
+    password: credentials.password,
+    tvBaseUrl: TVTIME_API_BASE,
+    authBaseUrl: TVTIME_AUTH_BASE,
+  });
+  return result.token;
 }
 
 function expandHome(path: string): string {
@@ -365,6 +396,8 @@ async function main(): Promise<number> {
     options: {
       token: { type: "string", short: "t" },
       "token-file": { type: "string" },
+      email: { type: "string" },
+      password: { type: "string" },
       out: { type: "string" },
       from: { type: "string" },
       "dry-run": { type: "boolean" },
@@ -381,7 +414,13 @@ async function main(): Promise<number> {
     case "whoami":
       return cmdWhoami(resolveToken(values.token, values["token-file"]));
     case "export":
-      return cmdExport(resolveToken(values.token, values["token-file"]), values.out);
+      return cmdExport(
+        await resolveExportToken(values.token, values["token-file"], {
+          email: values.email,
+          password: values.password,
+        }),
+        values.out,
+      );
     case "trakt-import":
       return cmdTraktImport({
         from: values.from,
