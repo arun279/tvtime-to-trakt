@@ -10,7 +10,7 @@ type ErrorPanelProps = {
   correlationId: string;
   onRetry?: () => void;
   onDismiss?: () => void;
-  /** Extra recovery actions, e.g. "Upload your backup". */
+  /** Extra recovery actions, e.g. "Import your backup". */
   children?: ComponentChildren;
 };
 

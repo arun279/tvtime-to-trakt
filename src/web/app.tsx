@@ -26,8 +26,10 @@ import { StepHeader } from "./components/StepHeader";
 import { TextField } from "./components/TextField";
 import { ThemeToggle } from "./components/ThemeToggle";
 import {
+  BACKUP_FILE_MESSAGE,
   connectAndExport,
   connectWithToken,
+  loadBundleFromFile,
   resumeTraktRedirect,
   startTraktImport,
   traktClientId,
@@ -109,7 +111,27 @@ function ConnectScreen() {
   const [emailMsg, setEmailMsg] = useState<string>();
   const [passwordMsg, setPasswordMsg] = useState<string>();
   const [tokenMsg, setTokenMsg] = useState<string>();
+  const [fileMsg, setFileMsg] = useState<string>();
   const serverField = state.error?.field;
+  const backupRef = useRef<HTMLDetailsElement>(null);
+
+  // A failed sign-in is the exact scenario File mode exists for, so reveal the
+  // otherwise-collapsed backup import instead of leaving the user to find it.
+  const signInFailed = state.error?.phase === "connect" && !state.error.field;
+  useEffect(() => {
+    if (signInFailed && backupRef.current) backupRef.current.open = true;
+  }, [signInFailed]);
+
+  const importBackup = async (file: File): Promise<void> => {
+    setFileMsg(undefined);
+    try {
+      const bundle = await loadBundleFromFile(file);
+      dispatch({ type: "CONNECTED", identity: { username: "backup", userId: "" }, token: "" });
+      dispatch({ type: "EXPORT_DONE", bundle });
+    } catch (err) {
+      setFileMsg(err instanceof Error ? err.message : BACKUP_FILE_MESSAGE);
+    }
+  };
 
   const onSubmit = (event: Event) => {
     event.preventDefault();
@@ -191,6 +213,29 @@ function ConnectScreen() {
             Use this token &amp; export
           </Button>
         </form>
+      </details>
+      <details class="disclosure" ref={backupRef}>
+        <summary>Already have a backup file? Import it straight to Trakt</summary>
+        <div class="disclosure__body form">
+          <p>
+            Accepts a backup you saved with this page's “Download my backup” button or the CLI. The
+            file never touches our proxy — it's read here in your browser. This is the private,
+            post-shutdown path when TV Time can't sign you in.
+          </p>
+          <TextField
+            label="Backup file (.json)"
+            type="file"
+            accept="application/json,.json"
+            onChange={(event) => {
+              const input = event.currentTarget;
+              const file = input.files?.[0];
+              // Clear the value so re-selecting the same file fires change again.
+              input.value = "";
+              if (file) void importBackup(file);
+            }}
+            error={fileMsg}
+          />
+        </div>
       </details>
     </div>
   );
@@ -571,7 +616,8 @@ function Shell() {
           We store nothing — no database, no logs of your data. In this live mode your TV Time login
           and history pass through our Cloudflare proxy in transit only, because TV Time blocks
           direct browser access. Trakt is contacted straight from your browser. Want us to never
-          touch your TV Time data? Use File mode.
+          touch your TV Time data? Use the backup-file option on the first screen — it imports a
+          copy you already hold, with no TV Time call at all.
         </Callout>
         {import.meta.env.DEV && <PreviewNav />}
       </footer>

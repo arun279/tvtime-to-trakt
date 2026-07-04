@@ -16,9 +16,11 @@
  * the only things that cross the redirect; nothing ever reaches a server.
  */
 
+import { z } from "zod";
 import {
   buildHistory,
   buildWatchlist,
+  type CompletenessReport,
   collisions,
   type ExportBundle,
   forLaterSchema,
@@ -27,6 +29,7 @@ import {
   signIn,
   TraktClient,
   TvTimeClient,
+  type WatchedEpisode,
 } from "../core";
 import type { Identity, StepError, WizardEvent } from "./state/machine";
 import { newCorrelationId } from "./state/store";
@@ -144,15 +147,20 @@ async function exportWith(dispatch: Dispatch, client: TvTimeClient, token: strin
   }
 }
 
+/** The export + completeness, before the Trakt projection is folded in. */
+type ExportCore = Omit<ExportBundle, "trakt">;
+
 /** Fold the raw export result into the downloadable bundle + Trakt projection. */
 function toBundle(result: Awaited<ReturnType<typeof runExport>>): ExportBundle {
+  return { ...result, trakt: traktProjection(result) };
+}
+
+/** Derive the ready-to-import Trakt payload from a captured export (pure). */
+function traktProjection(core: ExportCore): ExportBundle["trakt"] {
   return {
-    ...result,
-    trakt: {
-      shows: buildHistory(result.watchHistory),
-      watchlist: watchlistFrom(result.resources["for_later"]),
-      collisions: collisions(result.watchHistory),
-    },
+    shows: buildHistory(core.watchHistory),
+    watchlist: watchlistFrom(core.resources["for_later"]),
+    collisions: collisions(core.watchHistory),
   };
 }
 
@@ -160,6 +168,139 @@ function watchlistFrom(raw: unknown) {
   if (raw == null) return buildWatchlist([]);
   const parsed = forLaterSchema.safeParse(raw);
   return buildWatchlist(parsed.success ? parsed.data : []);
+}
+
+// --- File mode: import a downloaded backup, zero live TV Time calls ----------
+
+/** Shown for any unreadable file; short and honest (WCAG 3.3.3, no jargon). */
+export const BACKUP_FILE_MESSAGE =
+  "That file doesn't look like a TV Time backup. Use a file you downloaded here or from the CLI.";
+
+/**
+ * Reject a file before reading it into memory. Measured footprint is ~440 bytes
+ * per episode pretty-printed, so even a 100k-episode account (~10x the largest
+ * sample export) is ~45 MB; 256 MiB leaves wide headroom for multi-byte titles
+ * and verbose resources while bounding an adversarial multi-GB file that would
+ * otherwise be fully materialized as a string before any shape check.
+ */
+const MAX_BACKUP_BYTES = 256 * 1024 * 1024;
+
+const watchedEpisodeSchema = z.object({
+  show_id: z.number(),
+  show: z.string().nullable().default(null),
+  season: z.number(),
+  number: z.number().nullable().default(null),
+  episode_id: z.number().nullable().default(null),
+  name: z.string().nullable().default(null),
+  watched_date: z.string().nullable().default(null),
+  reconstructed: z.boolean().default(false),
+});
+
+const watchHistorySchema = z.array(watchedEpisodeSchema);
+
+const idsSchema = z.object({ tvdb: z.number() });
+
+/** The projection we'd otherwise rebuild; trusted from a file only if it validates. */
+const traktProjectionSchema = z.object({
+  shows: z.array(
+    z.object({
+      title: z.string().nullable(),
+      ids: idsSchema,
+      seasons: z.array(
+        z.object({
+          number: z.number(),
+          episodes: z.array(
+            z.object({ number: z.number().nullable(), watched_at: z.string().optional() }),
+          ),
+        }),
+      ),
+    }),
+  ),
+  watchlist: z.array(z.object({ title: z.string().nullable(), ids: idsSchema })),
+  collisions: z.array(
+    z.object({
+      show: z.string().nullable(),
+      show_id: z.number(),
+      season: z.number(),
+      number: z.number().nullable(),
+      episodes: z.array(z.string().nullable()),
+    }),
+  ),
+});
+
+const completenessSchema = z.object({
+  ok: z.boolean(),
+  captured_episodes: z.number(),
+  reconstructed_episodes: z.number(),
+  expected_by_followed_shows: z.number(),
+  expected_by_stats: z.number().nullable(),
+  shortfall: z.number(),
+  failed_shows: z.array(
+    z.object({ id: z.number(), name: z.string().nullable(), error: z.string() }),
+  ),
+});
+
+/**
+ * Coerce a user-supplied JSON file into a valid {@link ExportBundle} — the
+ * post-shutdown, social-login path that never touches TV Time. Accepts this
+ * page's own "Download my backup" shape (a full bundle) or a bare watch-history
+ * array, rebuilding any missing projection so a minimal backup still imports.
+ * Runtime-safe: a hostile, huge, empty, or malformed file rejects with a short
+ * message instead of crashing the tab.
+ */
+export async function loadBundleFromFile(file: File): Promise<ExportBundle> {
+  const raw = await readJson(file);
+  const historySource = Array.isArray(raw) ? raw : isRecord(raw) ? raw["watchHistory"] : undefined;
+  const history = watchHistorySchema.safeParse(historySource);
+  if (!history.success) throw new Error(BACKUP_FILE_MESSAGE);
+
+  const record = isRecord(raw) ? raw : {};
+  const core: ExportCore = {
+    resources: isRecord(record["resources"]) ? record["resources"] : {},
+    watchHistory: history.data,
+    completeness: coerceCompleteness(record["completeness"], history.data),
+  };
+  const trakt = traktProjectionSchema.safeParse(record["trakt"]);
+  return { ...core, trakt: trakt.success ? trakt.data : traktProjection(core) };
+}
+
+async function readJson(file: File): Promise<unknown> {
+  if (file.size > MAX_BACKUP_BYTES) throw new Error(BACKUP_FILE_MESSAGE);
+  let text: string;
+  try {
+    text = await file.text();
+  } catch {
+    throw new Error(BACKUP_FILE_MESSAGE);
+  }
+  if (!text.trim()) throw new Error(BACKUP_FILE_MESSAGE);
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(BACKUP_FILE_MESSAGE);
+  }
+}
+
+/** Keep a valid report; otherwise synthesize a truthful one from the history. */
+function coerceCompleteness(
+  value: unknown,
+  history: readonly WatchedEpisode[],
+): CompletenessReport {
+  const parsed = completenessSchema.safeParse(value);
+  if (parsed.success) return parsed.data;
+  const captured = history.length;
+  return {
+    ok: true,
+    captured_episodes: captured,
+    reconstructed_episodes: history.filter((e) => e.reconstructed).length,
+    expected_by_followed_shows: captured,
+    expected_by_stats: null,
+    shortfall: 0,
+    failed_shows: [],
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 // --- Trakt import (authorization-code redirect, design §3.8) ----------------
@@ -312,12 +453,16 @@ function randomNonce(): string {
 }
 
 function signInError(err: unknown): StepError {
-  const message =
+  const base =
     err instanceof SignInError
       ? err.message
       : "We couldn't reach TV Time to sign you in. Check your connection and try again.";
-  return makeError("connect", message, { retryable: true });
+  return makeError("connect", `${base} ${signInBackupHint}`, { retryable: true });
 }
+
+/** Points a stuck sign-in at the file-mode fallback (the reason File mode exists). */
+const signInBackupHint =
+  "If TV Time can't sign you in and you already saved a backup, import it with the backup-file option below.";
 
 function makeError(
   phase: StepError["phase"],
@@ -342,7 +487,7 @@ const exportMessage =
 const setupMessage =
   "This site isn't configured to sign in to Trakt yet (missing VITE_TRAKT_CLIENT_ID). Your export is safe — download your backup and import it once setup is complete.";
 const persistMessage =
-  "Your browser wouldn't hold the export across the Trakt sign-in. Download your backup, then import that file after you sign in to Trakt.";
+  "This browser wouldn't hold your export while you sign in to Trakt, and the import needs it to cross that step — so it can't finish in this tab. Download your backup here first, then open this page in a different browser (or one where site storage isn't blocked or full) and import that backup file to continue.";
 const securityMessage =
   "The sign-in reply didn't match this tab, so we stopped for safety. Start the Trakt step again.";
 const lostRunMessage =

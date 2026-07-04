@@ -120,6 +120,8 @@ describe("connect + export", () => {
     expect(h.state.phase).toBe("connect");
     expect(h.state.error?.retryable).toBe(true);
     expect(h.state.error?.field).toBeUndefined();
+    // The whole reason File mode exists: a stuck sign-in must point at the fallback.
+    expect(h.state.error?.message).toMatch(/backup-file option below/i);
   });
 });
 
@@ -157,6 +159,39 @@ describe("trakt import (redirect round-trip)", () => {
 
     expect(navigated).toBe(false);
     expect(h.state.error?.message).toContain("VITE_TRAKT_CLIENT_ID");
+  });
+
+  it("when the browser won't persist the run, stays put with an honest, non-retryable error", () => {
+    vi.stubEnv("VITE_TRAKT_CLIENT_ID", "cid");
+    const run = sampleRun([]);
+    const h = harness();
+    h.dispatch({ type: "CONNECTED", identity: run.identity, token: "" });
+    h.dispatch({ type: "EXPORT_DONE", bundle: run.bundle });
+    // jsdom's Storage is a Proxy, so spying on `setItem` sets a storage key
+    // instead of the method — stub the whole global to make the write throw.
+    vi.stubGlobal("sessionStorage", {
+      getItem: () => null,
+      setItem: () => {
+        throw new Error("quota exceeded");
+      },
+      removeItem: () => {},
+      clear: () => {},
+    });
+
+    let navigated = false;
+    try {
+      startTraktImport(h.dispatch, run, { navigate: () => (navigated = true) });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+
+    expect(navigated).toBe(false);
+    expect(h.state.phase).toBe("ready");
+    // Honest: no false "once you're signed in to Trakt" ordering, and it must not
+    // promise a same-tab retry that hits the same storage wall.
+    expect(h.state.error?.retryable).toBe(false);
+    expect(h.state.error?.message).not.toMatch(/signed in to trakt/i);
+    expect(h.state.error?.message).toMatch(/different browser/i);
   });
 
   it("resumes on return: validates state, exchanges the code, and imports", async () => {
