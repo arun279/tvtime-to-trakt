@@ -1,10 +1,9 @@
 /// <reference types="@cloudflare/workers-types" />
 
 /**
- * Single Worker entry for the Workers-with-static-assets deploy (this account's
- * API token has Workers access but not Pages). It does exactly what the two
- * Pages Functions do — proxy the TV Time API, exchange the Trakt OAuth code —
- * and hands everything else to the static SPA via the ASSETS binding. Shared
+ * Single Worker entry for the Workers-with-static-assets deploy. It proxies the
+ * TV Time API (/tv, /auth), exchanges the Trakt OAuth code (/trakt/token), and
+ * hands everything else to the static SPA via the ASSETS binding. Shared
  * constants come from src/core so nothing is duplicated with the app.
  */
 
@@ -24,10 +23,10 @@ interface Env {
   TRAKT_CLIENT_SECRET?: string;
 }
 
-const tokenRequestSchema = z.union([
-  z.object({ code: z.string().min(1), redirect_uri: z.string().url() }),
-  z.object({ device_code: z.string().min(1) }),
-]);
+const tokenRequestSchema = z.object({
+  code: z.string().min(1),
+  redirect_uri: z.string().url(),
+});
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -72,8 +71,8 @@ async function proxyPassThrough(request: Request, upstream: string): Promise<Res
   let upstreamResponse: Response;
   try {
     upstreamResponse = await fetch(upstream, init);
-  } catch (err) {
-    return json({ error: "proxy_fetch_failed", detail: String(err), upstream }, 502);
+  } catch {
+    return json({ error: "proxy_fetch_failed" }, 502);
   }
   const responseHeaders = new Headers({ "Cache-Control": "no-store" });
   const upstreamType = upstreamResponse.headers.get("Content-Type");
@@ -85,7 +84,7 @@ async function proxyPassThrough(request: Request, upstream: string): Promise<Res
   });
 }
 
-/** The Trakt OAuth code/device -> token exchange (client_secret stays server-side). */
+/** The Trakt OAuth code -> token exchange (client_secret stays server-side). */
 async function traktToken(request: Request, env: Env): Promise<Response> {
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   const { TRAKT_CLIENT_ID: clientId, TRAKT_CLIENT_SECRET: clientSecret } = env;
@@ -101,22 +100,16 @@ async function traktToken(request: Request, env: Env): Promise<Response> {
   if (!parsed.success) return json({ error: "invalid_request" }, 400);
   const input = parsed.data;
 
-  const body =
-    "code" in input
-      ? {
-          grant_type: "authorization_code",
-          code: input.code,
-          redirect_uri: input.redirect_uri,
-          client_id: clientId,
-          client_secret: clientSecret,
-        }
-      : { code: input.device_code, client_id: clientId, client_secret: clientSecret };
-  const path = "code" in input ? "/oauth/token" : "/oauth/device/token";
-
-  const upstream = await fetch(`${TRAKT_API_BASE}${path}`, {
+  const upstream = await fetch(`${TRAKT_API_BASE}/oauth/token`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "User-Agent": TRAKT_USER_AGENT },
-    body: JSON.stringify(body),
+    body: JSON.stringify({
+      grant_type: "authorization_code",
+      code: input.code,
+      redirect_uri: input.redirect_uri,
+      client_id: clientId,
+      client_secret: clientSecret,
+    }),
   });
   const token = await upstream.json().catch(() => null);
   return json(token, upstream.status);

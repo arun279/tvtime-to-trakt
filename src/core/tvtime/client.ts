@@ -4,8 +4,8 @@
  * Works two ways with the same code:
  *   - direct  (Node/CLI, Workers) → `baseUrl: "https://api2.tozelabs.com/v2"`,
  *     where we also spoof the browser-only `Origin`/`User-Agent` headers;
- *   - proxied (browser SPA)       → `baseUrl: "/tv"`, where the Pages Function
- *     adds those forbidden headers and we send `x-proxy-key` instead.
+ *   - proxied (browser SPA)       → `baseUrl: "/tv"`, where the Worker's `/tv`
+ *     route injects those forbidden headers server-side.
  *
  * A faithful port of the reference `client.py`: JWT-derived user id, the five
  * common query params, and a 4-try retry that backs off on 5xx/transport errors
@@ -19,7 +19,7 @@ export const TVTIME_API_BASE = "https://api2.tozelabs.com/v2";
 export const TVTIME_AUTH_BASE = "https://auth.tvtime.com/v1";
 
 // A browser `fetch` is forbidden to set these; the direct client (below) and the
-// `/tv` proxy Function both inject the same pair, so it lives here once.
+// Worker's `/tv` proxy both inject the same pair, so it lives here once.
 export const TVTIME_WEB_ORIGIN = "https://app.tvtime.com";
 export const TVTIME_DESKTOP_USER_AGENT =
   "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0 Safari/537.36";
@@ -64,19 +64,17 @@ function tvTimeCommonParams(
  * Headers that make a request look like the TV Time web app rather than an
  * anonymous script. A browser `fetch` is forbidden to set `Origin`/`User-Agent`,
  * so we add them only when hitting an absolute upstream directly (Node/Worker);
- * through the same-origin proxy the `/tv` Function injects them and we send the
- * `x-proxy-key` passphrase instead.
+ * through the same-origin `/tv` proxy the Worker injects them server-side.
  */
 export function tvTimeImpersonationHeaders(
   baseUrl: string,
-  options: { userAgent?: string; proxyKey?: string } = {},
+  options: { userAgent?: string } = {},
 ): Record<string, string> {
   const headers: Record<string, string> = {};
   if (/^https?:\/\//i.test(baseUrl)) {
     headers["Origin"] = TVTIME_WEB_ORIGIN;
     headers["User-Agent"] = options.userAgent ?? TVTIME_DESKTOP_USER_AGENT;
   }
-  if (options.proxyKey) headers["x-proxy-key"] = options.proxyKey;
   return headers;
 }
 
@@ -98,8 +96,6 @@ interface TvTimeClientOptions {
   baseUrl: string;
   token: string;
   fetch?: FetchLike;
-  /** Sent as `x-proxy-key` when talking to the same-origin proxy. */
-  proxyKey?: string;
   lang?: string;
   timezone?: string;
   countryCode?: string;
@@ -136,10 +132,7 @@ export class TvTimeClient {
     this.headers = {
       Authorization: `Bearer ${token}`,
       Accept: "application/json",
-      ...tvTimeImpersonationHeaders(this.baseUrl, {
-        userAgent: options.userAgent,
-        proxyKey: options.proxyKey,
-      }),
+      ...tvTimeImpersonationHeaders(this.baseUrl, { userAgent: options.userAgent }),
     };
   }
 

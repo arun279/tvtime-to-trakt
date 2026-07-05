@@ -96,20 +96,13 @@ describe("TvTimeClient request shape", () => {
     expect(headers["User-Agent"]).toContain("Mozilla");
   });
 
-  it("omits forbidden headers and adds x-proxy-key when talking to the proxy", async () => {
+  it("omits the browser-forbidden headers when talking to the same-origin proxy", async () => {
     const { fetch, calls } = recordingFetch([() => jsonResponse(200, [])]);
-    const client = new TvTimeClient({
-      baseUrl: "/tv",
-      token: TOKEN,
-      fetch,
-      sleep,
-      proxyKey: "proxy-secret",
-    });
+    const client = new TvTimeClient({ baseUrl: "/tv", token: TOKEN, fetch, sleep });
     await client.get("user/1/stats");
     expect(calls[0]?.url.startsWith("/tv/user/1/stats?")).toBe(true);
     const headers = calls[0]?.init?.headers as Record<string, string>;
     expect(headers["Origin"]).toBeUndefined();
     expect(headers["User-Agent"]).toBeUndefined();
-    expect(headers["x-proxy-key"]).toBe("proxy-secret");
   });
 });
