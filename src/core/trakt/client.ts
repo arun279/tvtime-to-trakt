@@ -18,6 +18,14 @@ import type { TraktShow, TraktWatchlistShow } from "../types";
 
 export const TRAKT_API_BASE = "https://api.trakt.tv";
 
+/**
+ * Trakt's API is behind Cloudflare, which 403s any request with a blank/absent
+ * User-Agent before the app is reached — and Trakt's docs ask apps to identify
+ * themselves. Browsers set this automatically (so it's ignored there), but
+ * Node/undici and Workers send none, so we set it explicitly.
+ */
+export const TRAKT_USER_AGENT = "tvtime-to-trakt/1.0";
+
 const SHOWS_PER_POST = 100;
 const DEVICE_PENDING = 400;
 
@@ -188,6 +196,7 @@ export class TraktClient {
       "Content-Type": "application/json",
       "trakt-api-version": "2",
       "trakt-api-key": this.clientId,
+      "User-Agent": TRAKT_USER_AGENT,
     };
     if (authed && this.token) headers["Authorization"] = `Bearer ${this.token}`;
     const init: RequestInit = {

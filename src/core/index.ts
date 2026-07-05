@@ -4,6 +4,7 @@ export {
   type DeviceAuthorization,
   type SyncHistoryResult,
   TRAKT_API_BASE,
+  TRAKT_USER_AGENT,
   TraktClient,
   TraktError,
 } from "./trakt/client";

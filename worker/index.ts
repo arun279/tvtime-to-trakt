@@ -11,6 +11,7 @@
 import { z } from "zod";
 import {
   TRAKT_API_BASE,
+  TRAKT_USER_AGENT,
   TVTIME_API_BASE,
   TVTIME_AUTH_BASE,
   TVTIME_DESKTOP_USER_AGENT,
@@ -114,7 +115,7 @@ async function traktToken(request: Request, env: Env): Promise<Response> {
 
   const upstream = await fetch(`${TRAKT_API_BASE}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "User-Agent": TRAKT_USER_AGENT },
     body: JSON.stringify(body),
   });
   const token = await upstream.json().catch(() => null);
