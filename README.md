@@ -46,3 +46,7 @@ CLOUDFLARE_ACCOUNT_ID=<account id> pnpm exec wrangler deploy
 ```
 
 No user data is ever persisted server-side. Across the single Trakt OAuth redirect the finished export lives in the tab's own `sessionStorage` (the user's own device), and is cleared the moment the import begins.
+
+## License
+
+MIT — see [LICENSE](LICENSE).
