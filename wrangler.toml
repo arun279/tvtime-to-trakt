@@ -8,6 +8,6 @@ main = "worker/index.ts"
 directory = "./dist"
 binding = "ASSETS"
 
-# Public, non-secret. The Trakt client_secret is set with `wrangler secret put`.
-[vars]
-TRAKT_CLIENT_ID = ""
+# TRAKT_CLIENT_ID and TRAKT_CLIENT_SECRET are set out-of-repo via `wrangler secret put`
+# (Cloudflare-stored). The browser gets the public client id at build time via
+# VITE_TRAKT_CLIENT_ID (see .env / .env.example). Nothing account-specific is committed.
