@@ -1,14 +1,14 @@
-// cspell:ignore testuser Saldaña — "Saldaña" is a deliberately non-ASCII name
-// that exercises UTF-8 base64url decoding.
+// cspell:ignore Saldaña — a deliberately non-ASCII name that exercises UTF-8
+// base64url decoding.
 import { describe, expect, it } from "vitest";
 import { decodeJwt, TvTimeClient } from "../../src/core";
 import { makeToken } from "./_support";
 
 describe("decodeJwt", () => {
   it("decodes the claims of a real-shaped access token", () => {
-    const claims = decodeJwt(makeToken({ id: 4242, username: "testuser" }));
+    const claims = decodeJwt(makeToken({ id: 4242, username: "tester" }));
     expect(claims.id).toBe(4242);
-    expect(claims.username).toBe("testuser");
+    expect(claims.username).toBe("tester");
   });
 
   it("handles UTF-8 usernames (base64url payloads carry multibyte chars)", () => {
@@ -24,10 +24,10 @@ describe("TvTimeClient identity", () => {
   it("reads the user id and username straight out of the token", () => {
     const client = new TvTimeClient({
       baseUrl: "https://api2.tozelabs.com/v2",
-      token: makeToken({ id: 4242, username: "testuser" }),
+      token: makeToken({ id: 4242, username: "tester" }),
     });
     expect(client.userId).toBe("4242");
-    expect(client.username).toBe("testuser");
+    expect(client.username).toBe("tester");
   });
 
   it("coerces a string id claim and falls back to the id for username", () => {
