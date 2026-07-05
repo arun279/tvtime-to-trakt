@@ -5,7 +5,7 @@
  *   - `authorizeDevice()` — OAuth device flow for the CLI (needs `clientSecret`;
  *     the user pastes an 8-char code at trakt.tv/activate);
  *   - `exchangeCode()` / `setToken()` — for the browser, where the secret-
- *     injecting `/trakt/token` Pages Function performs the exchange and the SPA
+ *     injecting `/trakt/token` Worker route performs the exchange and the SPA
  *     only ever holds the resulting access token.
  *
  * Sync calls go straight to `api.trakt.tv` (it sends permissive CORS), batched

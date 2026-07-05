@@ -8,7 +8,7 @@ A free, zero-storage web page and Node CLI that migrates a TV Time account to Tr
 
 - Preact + Vite + TypeScript for the wizard SPA.
 - A shared, runtime-agnostic core (`src/core`) that runs in the browser, Node 22, and Cloudflare Workers.
-- A single Cloudflare Worker (`worker/index.ts`) serves the built SPA (static assets) and handles the two API routes — the TV Time `/tv/*` proxy and the Trakt `/trakt/token` exchange.
+- A single Cloudflare Worker (`worker/index.ts`) serves the built SPA (static assets) and handles three route groups — the TV Time `/tv/*` and `/auth/*` proxies and the Trakt `/trakt/token` exchange.
 - A Node CLI (`src/cli`) run through tsx.
 
 ## Scripts
@@ -17,6 +17,7 @@ A free, zero-storage web page and Node CLI that migrates a TV Time account to Tr
 - `pnpm build` — build the static site into `dist`.
 - `pnpm cli` — run the migration CLI.
 - `pnpm check` — run the full lint, type, test, and audit pipeline.
+- `pnpm e2e` — run the Playwright end-to-end suite (first run: `pnpm exec playwright install chromium`).
 - `pnpm deploy` — build, then `wrangler deploy` (Workers static-assets).
 
 ## How it works for everyone
@@ -39,10 +40,10 @@ Create one free Trakt app at <https://trakt.tv/oauth/applications>. In its setti
 
 ## Deploy
 
-The Cloudflare API token on the build machine has Workers access (not Pages), so this ships as a Worker with static assets (`wrangler.toml` → `main` + `[assets]`):
+This ships as a Worker with static assets (`wrangler.toml` → `main` + `[assets]`). `pnpm deploy` runs `vite build && wrangler deploy`, so make sure `VITE_TRAKT_CLIENT_ID` is set (in `.env` or inline) — the build bakes it into the SPA:
 
 ```
-CLOUDFLARE_ACCOUNT_ID=<account id> pnpm exec wrangler deploy
+CLOUDFLARE_ACCOUNT_ID=<account id> pnpm deploy
 ```
 
 No user data is ever persisted server-side. Across the single Trakt OAuth redirect the finished export lives in the tab's own `sessionStorage` (the user's own device), and is cleared the moment the import begins.

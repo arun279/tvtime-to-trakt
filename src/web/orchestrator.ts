@@ -41,7 +41,7 @@ type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
 const TV_BASE = "/tv";
 /** Same-origin proxy base for the TV Time auth host (the `/auth/*` Worker route). */
 const AUTH_BASE = "/auth";
-/** The secret-injecting Trakt token exchange (the `/trakt/token` Function). */
+/** The secret-injecting Trakt token exchange (the `/trakt/token` Worker route). */
 const TRAKT_TOKEN_ENDPOINT = "/trakt/token";
 /** Trakt's hosted OAuth page (web origin, not the API host). */
 const TRAKT_AUTHORIZE_URL = "https://trakt.tv/oauth/authorize";
