@@ -1,5 +1,5 @@
-// cspell:ignore arun Saldaña — real reference username (samples.json) + a
-// deliberately non-ASCII name that exercises UTF-8 base64url decoding.
+// cspell:ignore testuser Saldaña — "Saldaña" is a deliberately non-ASCII name
+// that exercises UTF-8 base64url decoding.
 import { describe, expect, it } from "vitest";
 import { decodeJwt, TvTimeClient } from "../../src/core";
 import { makeToken } from "./_support";
