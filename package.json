@@ -5,6 +5,12 @@
   "type": "module",
   "description": "A free, zero-storage page + CLI that migrates a TV Time account to Trakt before TV Time shuts down (2026-07-15).",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/arun279/tvtime-to-trakt.git"
+  },
+  "homepage": "https://tvtime-to-trakt.arunkris.workers.dev",
+  "bugs": "https://github.com/arun279/tvtime-to-trakt/issues",
   "packageManager": "pnpm@10.28.2",
   "engines": {
     "node": ">=22.12.0"
